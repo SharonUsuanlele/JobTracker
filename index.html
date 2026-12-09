@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Job Tracker</title>
+<meta name="theme-color" content="#0f172a">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #14161a; --muted: #6b6f76; --line: #e5e2da;
+    --accent: #1f4e79; --accent-soft: #e6eef7;
+    --green: #1d7a4f; --green-soft: #e3f3ea; --amber: #a25b00; --amber-soft: #fdf0dc;
+    --red: #b42318; --red-soft: #fde8e6; --violet: #5b3fa8; --violet-soft: #eee9fb; --grey-soft: #efeeea;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 96px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 13px; }
+  button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 12px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 6px 8px; }
+  button.danger { color: var(--red); border-color: var(--red-soft); }
+  button:disabled { opacity: .5; cursor: default; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 22px; line-height: 1.1; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  @media (max-width: 520px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+
+  .filters { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 14px; scrollbar-width: none; }
+  .chip { white-space: nowrap; border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
+  .top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .role { font-weight: 650; font-size: 17px; margin: 0; }
+  .emp { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .pill { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .s-Researching { background: var(--grey-soft); color: var(--muted); }
+  .s-Contacted { background: var(--accent-soft); color: var(--accent); }
+  .s-Applied { background: var(--violet-soft); color: var(--violet); }
+  .s-Interview { background: var(--amber-soft); color: var(--amber); }
+  .s-Offer { background: var(--green-soft); color: var(--green); }
+  .s-Rejected, .s-Withdrawn { background: var(--grey-soft); color: var(--muted); }
+
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+  .closing { font-weight: 600; }
+  .closing.soon { color: var(--red); }
+  .closing.ok { color: var(--ink); }
+
+  .nudge { margin-top: 12px; padding: 9px 12px; border-radius: 10px; font-size: 13.5px; }
+  .nudge.warn { background: var(--red-soft); color: var(--red); }
+  .nudge.info { background: var(--amber-soft); color: var(--amber); }
+  .nudge.good { background: var(--green-soft); color: var(--green); }
+
+  .steps { display: flex; gap: 0; margin: 14px 0 4px; }
+  .step { flex: 1; text-align: center; font-size: 11.5px; color: var(--muted); position: relative; }
+  .step .dot { width: 12px; height: 12px; border-radius: 50%; margin: 0 auto 4px; background: var(--line); position: relative; z-index: 1; }
+  .step.done .dot { background: var(--accent); }
+  .step.done { color: var(--ink); }
+  .step:not(:first-child)::before { content: ""; position: absolute; top: 5px; left: -50%; width: 100%; height: 2px; background: var(--line); }
+  .step.done:not(:first-child)::before { background: var(--accent); }
+  .step small { display: block; color: var(--muted); }
+
+  details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+  summary { cursor: pointer; font-size: 13px; color: var(--accent); font-weight: 600; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; font-size: 13.5px; margin-top: 10px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .kv a { color: var(--accent); }
+  .notes { white-space: pre-wrap; font-size: 13.5px; margin-top: 10px; background: var(--bg); border-radius: 10px; padding: 10px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .actions button { font-size: 13px; padding: 6px 10px; }
+
+  .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+  .fab { position: fixed; right: 18px; bottom: 22px; border-radius: 999px; padding: 13px 20px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+
+  .login { max-width: 360px; margin: 12vh auto 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  textarea { min-height: 90px; resize: vertical; }
+  .err { color: var(--red); font-size: 13px; min-height: 18px; margin-top: 8px; }
+
+  dialog { border: none; border-radius: var(--radius); padding: 0; width: min(560px, 94vw); max-height: 90vh; }
+  dialog::backdrop { background: rgba(15,23,42,.45); }
+  .dlg { padding: 20px; overflow-y: auto; max-height: 90vh; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+  .dlg-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 18px; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; color: var(--ink); }
+  .check input { width: auto; }
+  .hidden { display: none !important; }
+  .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 13.5px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="loginView" class="login hidden">
+  <h1>Job Tracker</h1>
+  <p class="sub">Sign in with your Gym Tally email and password.</p>
+  <form id="loginForm">
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="email" required>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <div class="err" id="loginErr"></div>
+    <button class="primary" style="width:100%;margin-top:6px">Sign in</button>
+  </form>
+</div>
+
+<div id="appView" class="wrap hidden">
+  <header>
+    <div>
+      <h1>Job Tracker</h1>
+      <div class="sub" id="today"></div>
+    </div>
+    <button class="ghost" id="signOut">Sign out</button>
+  </header>
+
+  <div class="stats" id="stats"></div>
+  <div class="filters" id="filters"></div>
+  <div id="list"></div>
+</div>
+
+<button class="primary fab hidden" id="addBtn">+ Add job</button>
+
+<dialog id="dlg">
+  <form class="dlg" id="jobForm" method="dialog">
+    <h2 id="dlgTitle" style="margin:0 0 4px;font-size:19px">Add job</h2>
+    <div class="grid2">
+      <div><label>Role</label><input name="role" required></div>
+      <div><label>Employer</label><input name="employer" required></div>
+      <div><label>Band</label><input name="band" placeholder="Band 3"></div>
+      <div><label>Team</label><input name="team"></div>
+      <div><label>Location</label><input name="location"></div>
+      <div><label>Salary</label><input name="salary"></div>
+      <div><label>Contract</label><input name="contract"></div>
+      <div><label>Closing date</label><input name="closing_date" type="date"></div>
+      <div><label>Status</label>
+        <select name="status">
+          <option>Researching</option><option>Contacted</option><option>Applied</option>
+          <option>Interview</option><option>Offer</option><option>Rejected</option><option>Withdrawn</option>
+        </select>
+      </div>
+      <div><label>Advert link</label><input name="link" type="url" placeholder="https://"></div>
+      <div><label>Contact name</label><input name="contact_name"></div>
+      <div><label>Contact email</label><input name="contact_email"></div>
+      <div><label>Contact phone</label><input name="contact_phone"></div>
+      <div><label>Emailed contact on</label><input name="emailed_on" type="date"></div>
+      <div><label>Applied on</label><input name="applied_on" type="date"></div>
+      <div><label>Interview on</label><input name="interview_on" type="date"></div>
+    </div>
+    <label class="check"><input type="checkbox" name="reply_received"> Contact has replied</label>
+    <label>Notes</label>
+    <textarea name="notes"></textarea>
+    <div class="err" id="formErr"></div>
+    <div class="dlg-foot">
+      <button type="button" class="danger hidden" id="delBtn">Delete</button>
+      <span style="flex:1"></span>
+      <button type="button" id="cancelBtn">Cancel</button>
+      <button class="primary" id="saveBtn">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL = "https://uvtvdkrxyctbzqzndbaw.supabase.co";
+const SUPABASE_KEY = "sb_publishable_NteYl5iwu05kpbvx4vPg9Q_S3rb5Wh4";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const STATUSES = ["Researching","Contacted","Applied","Interview","Offer","Rejected","Withdrawn"];
+const CLOSED_STATES = ["Offer","Rejected","Withdrawn"];
+let jobs = [];
+let filter = "Active";
+let editingId = null;
+let confirmDelete = false;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function todayISO() { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
+function daysUntil(iso) {
+  if (!iso) return null;
+  const a = new Date(todayISO() + "T00:00:00"), b = new Date(iso + "T00:00:00");
+  return Math.round((b - a) / 86400000);
+}
+function fmt(iso) {
+  if (!iso) return "";
+  return new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1800); }
+
+// ---------- auth ----------
+async function init() {
+  $("today").textContent = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const { data: { session } } = await sb.auth.getSession();
+  session ? showApp() : showLogin();
+  sb.auth.onAuthStateChange((_e, s) => { s ? showApp() : showLogin(); });
+}
+function showLogin() { $("loginView").classList.remove("hidden"); $("appView").classList.add("hidden"); $("addBtn").classList.add("hidden"); }
+let appShown = false;
+async function showApp() {
+  $("loginView").classList.add("hidden"); $("appView").classList.remove("hidden"); $("addBtn").classList.remove("hidden");
+  if (!appShown) { appShown = true; await load(); }
+}
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("loginErr").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+  if (error) $("loginErr").textContent = error.message;
+});
+$("signOut").onclick = async () => { appShown = false; await sb.auth.signOut(); };
+
+// ---------- data ----------
+async function load() {
+  const { data, error } = await sb.from("job_applications").select("*");
+  if (error) { $("list").innerHTML = `<div class="empty">Couldn't load jobs: ${esc(error.message)}</div>`; return; }
+  jobs = data; render();
+}
+async function patch(id, fields, msg) {
+  const { error } = await sb.from("job_applications").update(fields).eq("id", id);
+  if (error) { toast("Couldn't save: " + error.message); return; }
+  Object.assign(jobs.find(j => j.id === id), fields); render(); if (msg) toast(msg);
+}
+
+// ---------- render ----------
+function nudge(j) {
+  const d = daysUntil(j.closing_date);
+  const applied = !!j.applied_on || ["Applied","Interview","Offer"].includes(j.status);
+  if (CLOSED_STATES.includes(j.status)) return null;
+  if (!applied && d !== null && d < 0) return ["warn", "This advert has closed."];
+  if (!applied && d !== null && d <= 3) return ["warn", d === 0 ? "Closes today. Submit your application now." : `Closes in ${d} day${d===1?"":"s"}. Get your application in.`];
+  if (j.emailed_on && !j.reply_received && !applied) {
+    const since = -daysUntil(j.emailed_on);
+    if (since >= 3) return ["info", `No reply for ${since} days. Try a phone call, or just apply.`];
+    return ["info", `Emailed ${since === 0 ? "today" : since === 1 ? "yesterday" : since + " days ago"}. Waiting for a reply.`];
+  }
+  if (j.reply_received && !applied) return ["good", "They replied. Use what you learned in your supporting statement."];
+  if (j.status === "Interview" && j.interview_on) {
+    const i = daysUntil(j.interview_on);
+    if (i >= 0) return ["good", i === 0 ? "Interview today. Good luck!" : `Interview in ${i} day${i===1?"":"s"}.`];
+  }
+  if (j.status === "Applied" && j.applied_on) {
+    const since = -daysUntil(j.applied_on);
+    return ["info", `Applied ${since === 0 ? "today" : since + " days ago"}. Most NHS trusts reply within 3 to 4 weeks of closing.`];
+  }
+  return null;
+}
+
+function steps(j) {
+  const s = [
+    ["Contacted", j.emailed_on || (j.status !== "Researching")],
+    ["Replied", j.reply_received],
+    ["Applied", j.applied_on || ["Applied","Interview","Offer"].includes(j.status)],
+    ["Interview", j.interview_on || ["Interview","Offer"].includes(j.status)],
+    ["Offer", j.status === "Offer"],
+  ];
+  const dates = { Contacted: j.emailed_on, Applied: j.applied_on, Interview: j.interview_on };
+  return `<div class="steps">${s.map(([name, done]) =>
+    `<div class="step ${done ? "done" : ""}"><div class="dot"></div>${name}${dates[name] ? `<small>${fmt(dates[name])}</small>` : ""}</div>`).join("")}</div>`;
+}
+
+function contactLinks(j) {
+  const emails = (j.contact_email || "").split(/[,;]\s*/).filter(Boolean);
+  const mail = emails.map(e => `<a href="mailto:${esc(e)}">${esc(e)}</a>`).join("<br>");
+  const tel = j.contact_phone ? `<a href="tel:${esc(j.contact_phone.replace(/\s/g,""))}">${esc(j.contact_phone)}</a>` : "";
+  return { mail, tel };
+}
+
+function card(j) {
+  const d = daysUntil(j.closing_date);
+  const closing = j.closing_date
+    ? `<span class="closing ${d !== null && d <= 3 ? "soon" : "ok"}">${d < 0 ? "Closed " + fmt(j.closing_date) : d === 0 ? "Closes today" : `Closes ${fmt(j.closing_date)} (${d} day${d===1?"":"s"})`}</span>` : "";
+  const n = nudge(j);
+  const { mail, tel } = contactLinks(j);
+  const rows = [
+    ["Team", esc(j.team)], ["Contract", esc(j.contract)], ["Salary", esc(j.salary)],
+    ["Contact", esc(j.contact_name)], ["Email", mail], ["Phone", tel],
+    ["Advert", j.link ? `<a href="${esc(j.link)}" target="_blank" rel="noopener">Open advert</a>` : ""],
+  ].filter(r => r[1]);
+  const applied = !!j.applied_on || ["Applied","Interview","Offer"].includes(j.status);
+  return `<div class="card">
+    <div class="top">
+      <div><p class="role">${esc(j.role)}${j.band ? ` <span class="sub" style="white-space:nowrap">· ${esc(j.band)}</span>` : ""}</p>
+      <div class="emp">${esc(j.employer)}</div></div>
+      <span class="pill s-${esc(j.status)}">${esc(j.status)}</span>
+    </div>
+    <div class="meta">${closing}${j.location ? `<span>${esc(j.location)}</span>` : ""}</div>
+    ${n ? `<div class="nudge ${n[0]}">${esc(n[1])}</div>` : ""}
+    ${steps(j)}
+    <div class="actions">
+      ${j.emailed_on && !j.reply_received ? `<button data-act="reply" data-id="${j.id}">They replied</button>` : ""}
+      ${!applied && !CLOSED_STATES.includes(j.status) ? `<button data-act="applied" data-id="${j.id}">Mark applied</button>` : ""}
+      ${j.status === "Applied" ? `<button data-act="interview" data-id="${j.id}">Got an interview</button>` : ""}
+      <button data-act="edit" data-id="${j.id}">Edit</button>
+    </div>
+    <details><summary>Details and notes</summary>
+      ${rows.length ? `<dl class="kv">${rows.map(([k,v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>` : ""}
+      ${j.notes ? `<div class="notes">${esc(j.notes)}</div>` : ""}
+    </details>
+  </div>`;
+}
+
+function render() {
+  const active = jobs.filter(j => !CLOSED_STATES.includes(j.status));
+  const awaiting = jobs.filter(j => j.emailed_on && !j.reply_received && !j.applied_on && !CLOSED_STATES.includes(j.status)).length;
+  const applied = jobs.filter(j => ["Applied","Interview","Offer"].includes(j.status)).length;
+  const soon = jobs.filter(j => { const d = daysUntil(j.closing_date); return d !== null && d >= 0 && d <= 7 && !j.applied_on && !CLOSED_STATES.includes(j.status); }).length;
+  $("stats").innerHTML = [
+    [active.length, "Active"], [awaiting, "Awaiting reply"], [applied, "Applied"], [soon, "Closing this week"],
+  ].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("");
+
+  const tabs = ["Active", "All", ...STATUSES];
+  $("filters").innerHTML = tabs.map(t => {
+    const count = t === "All" ? jobs.length : t === "Active" ? active.length : jobs.filter(j => j.status === t).length;
+    if (count === 0 && !["Active","All"].includes(t)) return "";
+    return `<button class="chip ${filter === t ? "on" : ""}" data-filter="${t}">${t} ${count}</button>`;
+  }).join("");
+
+  let shown = filter === "All" ? jobs : filter === "Active" ? active : jobs.filter(j => j.status === filter);
+  shown = [...shown].sort((a, b) => {
+    const ca = CLOSED_STATES.includes(a.status), cb = CLOSED_STATES.includes(b.status);
+    if (ca !== cb) return ca ? 1 : -1;
+    return (a.closing_date || "9999").localeCompare(b.closing_date || "9999");
+  });
+  $("list").innerHTML = shown.length ? shown.map(card).join("") : `<div class="empty">Nothing here yet. Tap <b>+ Add job</b> to start.</div>`;
+}
+
+// ---------- events ----------
+document.addEventListener("click", (e) => {
+  const f = e.target.closest("[data-filter]");
+  if (f) { filter = f.dataset.filter; render(); return; }
+  const a = e.target.closest("[data-act]");
+  if (!a) return;
+  const id = a.dataset.id, j = jobs.find(x => x.id === id);
+  if (a.dataset.act === "reply") patch(id, { reply_received: true }, "Marked as replied");
+  if (a.dataset.act === "applied") patch(id, { applied_on: todayISO(), status: "Applied" }, "Marked as applied");
+  if (a.dataset.act === "interview") { openForm(j); $("jobForm").status.value = "Interview"; $("jobForm").interview_on.focus(); }
+  if (a.dataset.act === "edit") openForm(j);
+});
+
+$("addBtn").onclick = () => openForm(null);
+$("cancelBtn").onclick = () => $("dlg").close();
+
+function openForm(j) {
+  editingId = j ? j.id : null; confirmDelete = false;
+  const f = $("jobForm"); f.reset(); $("formErr").textContent = "";
+  $("dlgTitle").textContent = j ? "Edit job" : "Add job";
+  $("delBtn").classList.toggle("hidden", !j); $("delBtn").textContent = "Delete";
+  if (j) for (const el of f.elements) {
+    if (!el.name) continue;
+    if (el.type === "checkbox") el.checked = !!j[el.name]; else el.value = j[el.name] ?? "";
+  }
+  $("dlg").showModal();
+}
+
+$("jobForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, row = {};
+  for (const el of f.elements) {
+    if (!el.name) continue;
+    row[el.name] = el.type === "checkbox" ? el.checked : (el.value.trim() || null);
+  }
+  $("saveBtn").disabled = true;
+  const q = editingId
+    ? sb.from("job_applications").update(row).eq("id", editingId).select().single()
+    : sb.from("job_applications").insert(row).select().single();
+  const { data, error } = await q;
+  $("saveBtn").disabled = false;
+  if (error) { $("formErr").textContent = error.message; return; }
+  if (editingId) Object.assign(jobs.find(j => j.id === editingId), data); else jobs.push(data);
+  $("dlg").close(); render(); toast("Saved");
+});
+
+$("delBtn").onclick = async () => {
+  if (!confirmDelete) { confirmDelete = true; $("delBtn").textContent = "Tap again to delete"; return; }
+  const { error } = await sb.from("job_applications").delete().eq("id", editingId);
+  if (error) { $("formErr").textContent = error.message; return; }
+  jobs = jobs.filter(j => j.id !== editingId); $("dlg").close(); render(); toast("Deleted");
+};
+
+init();
+</script>
+</body>
+</html>
