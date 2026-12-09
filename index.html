@@ -113,6 +113,16 @@
     <div class="err" id="loginErr"></div>
     <button class="primary" style="width:100%;margin-top:6px">Sign in</button>
   </form>
+  <button class="ghost" id="forgotBtn" style="margin-top:10px;padding-left:0">Forgot password?</button>
+  <form id="resetForm" class="hidden">
+    <p class="sub" style="margin-top:14px">Choose a new password. This also changes your Gym Tally password, as it's the same account.</p>
+    <label for="newPass">New password</label>
+    <input id="newPass" type="password" autocomplete="new-password" minlength="6" required>
+    <label for="newPass2">Type it again</label>
+    <input id="newPass2" type="password" autocomplete="new-password" minlength="6" required>
+    <div class="err" id="resetErr"></div>
+    <button class="primary" style="width:100%;margin-top:6px">Save new password</button>
+  </form>
 </div>
 
 <div id="appView" class="wrap hidden">
@@ -202,9 +212,15 @@ function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add
 // ---------- auth ----------
 async function init() {
   $("today").textContent = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const isRecovery = /type=recovery/.test(location.hash);
+  sb.auth.onAuthStateChange((ev, s) => {
+    if (ev === "PASSWORD_RECOVERY" || (isRecovery && s && !recovering && ev === "SIGNED_IN")) { showReset(); return; }
+    if (recovering) return;
+    s ? showApp() : showLogin();
+  });
   const { data: { session } } = await sb.auth.getSession();
-  session ? showApp() : showLogin();
-  sb.auth.onAuthStateChange((_e, s) => { s ? showApp() : showLogin(); });
+  if (isRecovery && session) { showReset(); return; }
+  if (!recovering) session ? showApp() : showLogin();
 }
 function showLogin() { $("loginView").classList.remove("hidden"); $("appView").classList.add("hidden"); $("addBtn").classList.add("hidden"); }
 let appShown = false;
@@ -216,6 +232,31 @@ $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault(); $("loginErr").textContent = "";
   const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
   if (error) $("loginErr").textContent = error.message;
+});
+$("forgotBtn").onclick = async () => {
+  const email = $("email").value.trim();
+  $("loginErr").style.color = "";
+  if (!email) { $("loginErr").textContent = "Type your email above first, then tap Forgot password."; return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  if (error) { $("loginErr").textContent = error.message; return; }
+  $("loginErr").style.color = "var(--green)";
+  $("loginErr").textContent = "Check your email for a reset link. Open it on this device.";
+};
+let recovering = false;
+function showReset() {
+  recovering = true;
+  $("loginView").classList.remove("hidden"); $("appView").classList.add("hidden"); $("addBtn").classList.add("hidden");
+  $("loginForm").classList.add("hidden"); $("forgotBtn").classList.add("hidden"); $("resetForm").classList.remove("hidden");
+}
+$("resetForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("resetErr").textContent = "";
+  if ($("newPass").value !== $("newPass2").value) { $("resetErr").textContent = "Those passwords don't match."; return; }
+  const { error } = await sb.auth.updateUser({ password: $("newPass").value });
+  if (error) { $("resetErr").textContent = error.message; return; }
+  recovering = false;
+  $("resetForm").classList.add("hidden"); $("loginForm").classList.remove("hidden"); $("forgotBtn").classList.remove("hidden");
+  history.replaceState(null, "", location.pathname);
+  toast("Password updated"); showApp();
 });
 $("signOut").onclick = async () => { appShown = false; await sb.auth.signOut(); };
 
